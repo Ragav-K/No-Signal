@@ -1,0 +1,201 @@
+<div id="no-signal-image-accurate-model">
+  <style>
+    #no-signal-image-accurate-model {
+      --ns-bg: #020812;
+      --ns-panel: #071320;
+      --ns-cream: #f7e6c4;
+      --ns-red: #ef4f3f;
+      --ns-cyan: #28c9dd;
+      --ns-lime: #c8ef36;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      color: var(--ns-cream);
+      background:
+        radial-gradient(circle at 18% 8%, rgba(239, 79, 63, .16), transparent 24%),
+        radial-gradient(circle at 84% 16%, rgba(40, 201, 221, .14), transparent 24%),
+        linear-gradient(180deg, #01050b, var(--ns-bg));
+      border-radius: 18px;
+      padding: 16px;
+    }
+    #no-signal-image-accurate-model * {
+      box-sizing: border-box;
+    }
+    #no-signal-image-accurate-model .ns-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    #no-signal-image-accurate-model h2 {
+      margin: 0;
+      color: var(--ns-cream);
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+    }
+    #no-signal-image-accurate-model .ns-tabs,
+    #no-signal-image-accurate-model .ns-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #no-signal-image-accurate-model button {
+      border: 1px solid rgba(247, 230, 196, .25);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .06);
+      color: var(--ns-cream);
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 9px 12px;
+    }
+    #no-signal-image-accurate-model button[aria-pressed="true"] {
+      background: var(--ns-red);
+      border-color: var(--ns-red);
+      color: var(--ns-cream);
+      box-shadow: 0 4px 0 rgba(0, 0, 0, .45);
+    }
+    #no-signal-image-accurate-model .ns-stage {
+      background: var(--ns-panel);
+      border: 1px solid rgba(247, 230, 196, .18);
+      border-radius: 14px;
+      overflow: hidden;
+      min-height: 360px;
+      display: grid;
+      place-items: center;
+      position: relative;
+    }
+    #no-signal-image-accurate-model .ns-board {
+      width: 100%;
+      display: none;
+      background: #020812;
+    }
+    #no-signal-image-accurate-model .ns-board.active {
+      display: block;
+    }
+    #no-signal-image-accurate-model img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    #no-signal-image-accurate-model .ns-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      color: rgba(247, 230, 196, .72);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    #no-signal-image-accurate-model .ns-hotspots {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    #no-signal-image-accurate-model .ns-hotspot {
+      position: absolute;
+      pointer-events: auto;
+      border: 0;
+      background: transparent;
+      border-radius: 18px;
+      padding: 0;
+      font-size: 0;
+    }
+    #no-signal-image-accurate-model .ns-hotspot:focus-visible {
+      outline: 3px solid var(--ns-cyan);
+      outline-offset: 3px;
+    }
+    @media (max-width: 620px) {
+      #no-signal-image-accurate-model .ns-head,
+      #no-signal-image-accurate-model .ns-foot {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      #no-signal-image-accurate-model .ns-controls button,
+      #no-signal-image-accurate-model .ns-tabs button {
+        flex: 1 1 auto;
+      }
+    }
+  </style>
+
+  <div class="ns-head">
+    <h2>No Signal dark UI model</h2>
+    <div class="ns-tabs" role="tablist" aria-label="No Signal screens">
+      <button type="button" data-index="0" aria-pressed="true">Home</button>
+      <button type="button" data-index="1" aria-pressed="false">Multiplayer</button>
+      <button type="button" data-index="2" aria-pressed="false">Core games</button>
+      <button type="button" data-index="3" aria-pressed="false">Setup</button>
+      <button type="button" data-index="4" aria-pressed="false">More games</button>
+      <button type="button" data-index="5" aria-pressed="false">Results</button>
+    </div>
+  </div>
+
+  <div class="ns-stage">
+    <div class="ns-board active" data-board="0">
+      <img src="home-screen-dark-theme.png" alt="No Signal home screen in dark arcade sticker theme">
+    </div>
+    <div class="ns-board" data-board="1">
+      <img src="multiplayer-flow-dark-theme.png" alt="No Signal multiplayer flow screens">
+    </div>
+    <div class="ns-board" data-board="2">
+      <img src="gameplay-screens-dark-theme.png" alt="No Signal core gameplay screens for Connect Four, Charades, Spyfall, and UNO">
+    </div>
+    <div class="ns-board" data-board="3">
+      <img src="setup-utility-pages-dark-theme.png" alt="No Signal setup and utility screens">
+    </div>
+    <div class="ns-board" data-board="4">
+      <img src="more-gameplay-pages-dark-theme.png" alt="No Signal more gameplay screens">
+    </div>
+    <div class="ns-board" data-board="5">
+      <img src="result-states-dark-theme.png" alt="No Signal result state screens">
+    </div>
+    <div class="ns-hotspots">
+      <button class="ns-hotspot" type="button" data-hotspot="multiplayer" style="left:30%;top:72%;width:40%;height:12%">Open menu or multiplayer</button>
+      <button class="ns-hotspot" type="button" data-hotspot="games" style="left:20%;top:47%;width:60%;height:22%">Open game screens</button>
+    </div>
+  </div>
+
+  <div class="ns-foot">
+    <span id="nsCaption">Home screen using the exact generated picture style.</span>
+    <div class="ns-controls">
+      <button type="button" id="nsPrev">Previous</button>
+      <button type="button" id="nsNext">Next</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.getElementById('no-signal-image-accurate-model');
+      const boards = Array.from(root.querySelectorAll('.ns-board'));
+      const tabs = Array.from(root.querySelectorAll('.ns-tabs button'));
+      const caption = root.querySelector('#nsCaption');
+      const captions = [
+        'Home screen using the exact generated picture style.',
+        'Host, join, room lobby, and choose-game flow.',
+        'Connect Four, Charades, Spyfall, and UNO screens.',
+        'Players, Scores, Category Picker, and Pass Phone screens.',
+        'Truth or Dare, Who Am I, Tambola, and Ludo screens.',
+        'Round-over, result, and empty-state screens.'
+      ];
+      let index = 0;
+
+      function show(next) {
+        index = (next + boards.length) % boards.length;
+        boards.forEach((board, i) => board.classList.toggle('active', i === index));
+        tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)));
+        caption.textContent = captions[index];
+      }
+
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => show(Number(tab.dataset.index)));
+      });
+      root.querySelector('#nsPrev').addEventListener('click', () => show(index - 1));
+      root.querySelector('#nsNext').addEventListener('click', () => show(index + 1));
+      root.querySelector('[data-hotspot="multiplayer"]').addEventListener('click', () => show(1));
+      root.querySelector('[data-hotspot="games"]').addEventListener('click', () => show(2));
+    }());
+  </script>
+</div>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher background, kept as a colour resource so the adaptive icon
+     and any future splash use the same violet as the app theme. -->
+<resources>
+    <color name="ic_launcher_background">#7C5CFF</color>
+</resources>
