@@ -101,6 +101,7 @@ flutter:
     - assets/images/games/
     - assets/images/gameplay/
     - assets/images/home_modes/
+    - assets/images/solo_games/covers/
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
 

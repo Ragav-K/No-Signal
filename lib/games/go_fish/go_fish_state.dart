@@ -11,21 +11,7 @@ enum GoFishSuit { clubs, diamonds, hearts, spades }
 
 /// The thirteen ranks. Spelled `r2`–`r10` for the numbers because Dart enum
 /// values cannot start with a digit, the same trick UNO uses for its numbers.
-enum GoFishRank {
-  ace,
-  r2,
-  r3,
-  r4,
-  r5,
-  r6,
-  r7,
-  r8,
-  r9,
-  r10,
-  jack,
-  queen,
-  king,
-}
+enum GoFishRank { ace, r2, r3, r4, r5, r6, r7, r8, r9, r10, jack, queen, king }
 
 extension GoFishRankInfo on GoFishRank {
   /// Short label for display: 'A', '2'..'10', 'J', 'Q', 'K'.
@@ -95,6 +81,10 @@ enum GoFishPhase {
 ///  * **Books score immediately.** The instant a player holds all four of a
 ///    rank, it is laid down as a book and out of their hand for good. Books
 ///    are never broken.
+///  * **Empty hands refill.** If laying down or handing over cards empties a
+///    hand while the draw pile still has cards, that player draws a fresh
+///    starting-size hand (or all remaining cards). This prevents a player
+///    with no legal rank from getting stuck while cards remain in the pond.
 ///  * **Game end.** The round ends the moment all 13 books have been laid
 ///    down (all 52 cards accounted for), or the draw pile is empty and the
 ///    player to move holds no rank they could legally ask for (so they could
@@ -177,7 +167,8 @@ class GoFishState {
   /// True once every one of the 13 ranks has been laid down as a book by
   /// somebody.
   bool get allBooksClaimed =>
-      books.values.fold(0, (sum, b) => sum + b.length) == GoFishRank.values.length;
+      books.values.fold(0, (sum, b) => sum + b.length) ==
+      GoFishRank.values.length;
 
   int bookCountOf(PlayerId id) => booksOf(id).length;
 }
@@ -286,15 +277,14 @@ class GoFishAskResult {
     'caughtOnFish': caughtOnFish,
   };
 
-  static GoFishAskResult fromJson(Map<String, Object?> json) =>
-      GoFishAskResult(
-        askerId: json['askerId']! as PlayerId,
-        targetId: json['targetId']! as PlayerId,
-        rank: GoFishRank.values.byName(json['rank']! as String),
-        hit: json['hit']! as bool,
-        cardsTransferred: json['cardsTransferred']! as int,
-        caughtOnFish: json['caughtOnFish']! as bool,
-      );
+  static GoFishAskResult fromJson(Map<String, Object?> json) => GoFishAskResult(
+    askerId: json['askerId']! as PlayerId,
+    targetId: json['targetId']! as PlayerId,
+    rank: GoFishRank.values.byName(json['rank']! as String),
+    hit: json['hit']! as bool,
+    cardsTransferred: json['cardsTransferred']! as int,
+    caughtOnFish: json['caughtOnFish']! as bool,
+  );
 }
 
 /// Hand size for a given table size. 5 cards each once there are 5 or more

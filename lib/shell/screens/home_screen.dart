@@ -3,12 +3,12 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../net/ui/multiplayer_screen.dart';
 import '../../session/session_controller.dart';
 import '../../theme.dart';
 import '../game_module.dart';
 import '../game_registry.dart';
 import 'category_picker_screen.dart';
+import 'players_screen.dart';
 import 'scoreboard_screen.dart';
 import 'solo_mode_screen.dart';
 
@@ -50,9 +50,7 @@ class HomeScreen extends StatelessWidget {
                     count: count,
                     onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => const MultiplayerScreen(),
-                      ),
+                      MaterialPageRoute(builder: (_) => const PlayersScreen()),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -162,7 +160,10 @@ class _HomeMode {
 
   static List<_HomeMode> build(List<GameModule> all) {
     final twoPlayer = all
-        .where((m) => m.minPlayers <= 2 && (m.maxPlayers == null || m.maxPlayers! >= 2))
+        .where(
+          (m) =>
+              m.minPlayers <= 2 && (m.maxPlayers == null || m.maxPlayers! >= 2),
+        )
         .toList();
     final group = all.where((m) => m.minPlayers >= 3).toList();
 
@@ -242,10 +243,7 @@ class _ModeGrid extends StatelessWidget {
       ),
       itemBuilder: (context, index) {
         final mode = modes[index];
-        return _ModeCard(
-          mode: mode,
-          onTap: () => _openMode(context, mode),
-        );
+        return _ModeCard(mode: mode, onTap: () => _openMode(context, mode));
       },
     );
   }
@@ -324,17 +322,16 @@ class _ModeGamesScreen extends StatelessWidget {
                   Expanded(
                     child: Text(
                       title.toUpperCase(),
-                      style: Theme.of(context).textTheme.displaySmall
-                          ?.copyWith(
-                            fontSize: 34,
-                            height: 0.9,
-                            shadows: const [
-                              Shadow(
-                                color: AppTheme.wordmarkShadow,
-                                offset: Offset(3, 4),
-                              ),
-                            ],
+                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                        fontSize: 34,
+                        height: 0.9,
+                        shadows: const [
+                          Shadow(
+                            color: AppTheme.wordmarkShadow,
+                            offset: Offset(3, 4),
                           ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -544,7 +541,7 @@ class _ResumeRoomCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Continue playing',
+                    'Manage players',
                     style: TextStyle(
                       color: AppTheme.ctaFill,
                       fontWeight: FontWeight.w800,

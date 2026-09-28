@@ -1,9 +1,49 @@
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
+import '../../solo/solo_game_screen.dart';
 
-class SoloModeScreen extends StatelessWidget {
+class SoloModeScreen extends StatefulWidget {
   const SoloModeScreen({super.key});
+
+  @override
+  State<SoloModeScreen> createState() => _SoloModeScreenState();
+}
+
+class _SoloModeScreenState extends State<SoloModeScreen> {
+  final _searchController = TextEditingController();
+  String? _selectedSection;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<_SoloSectionData> get _visibleSections {
+    final query = _searchController.text.trim().toLowerCase();
+    return [
+      for (final section in _soloSections)
+        if (_selectedSection == null || _selectedSection == section.title)
+          _SoloSectionData(
+            title: section.title,
+            icon: section.icon,
+            color: section.color,
+            games: [
+              for (final game in section.games)
+                if (query.isEmpty ||
+                    game.title.toLowerCase().contains(query) ||
+                    game.note.toLowerCase().contains(query))
+                  game,
+            ],
+          ),
+    ].where((section) => section.games.isNotEmpty).toList();
+  }
+
+  int get _visibleGameCount => _visibleSections.fold(
+    0,
+    (total, section) => total + section.games.length,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -24,17 +64,16 @@ class SoloModeScreen extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'SOLO\nMODE',
-                      style: Theme.of(context).textTheme.displaySmall
-                          ?.copyWith(
-                            fontSize: 42,
-                            height: 0.86,
-                            shadows: const [
-                              Shadow(
-                                color: AppTheme.wordmarkShadow,
-                                offset: Offset(3, 4),
-                              ),
-                            ],
+                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                        fontSize: 42,
+                        height: 0.86,
+                        shadows: const [
+                          Shadow(
+                            color: AppTheme.wordmarkShadow,
+                            offset: Offset(3, 4),
                           ),
+                        ],
+                      ),
                     ),
                   ),
                   const _SignalBadge(),
@@ -62,7 +101,7 @@ class SoloModeScreen extends StatelessWidget {
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        'Offline games for one player. These are the next solo pages to build.',
+                        'Offline challenges made for one player. Pick a game and beat your best.',
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(height: 1.15),
                       ),
@@ -70,17 +109,155 @@ class SoloModeScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-              for (final section in _soloSections) ...[
-                _SoloSection(section: section),
-                const SizedBox(height: 24),
-              ],
+              const SizedBox(height: 18),
+              TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Search solo games',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _FilterChip(
+                      label: 'All',
+                      icon: Icons.apps_rounded,
+                      selected: _selectedSection == null,
+                      color: AppTheme.ctaFill,
+                      onTap: () => setState(() => _selectedSection = null),
+                    ),
+                    for (final section in _soloSections)
+                      _FilterChip(
+                        label: section.title,
+                        icon: section.icon,
+                        selected: _selectedSection == section.title,
+                        color: section.color,
+                        onTap: () =>
+                            setState(() => _selectedSection = section.title),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Text(
+                    _selectedSection?.toUpperCase() ?? 'ALL GAMES',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const Spacer(),
+                  Text(
+                    '$_visibleGameCount available',
+                    style: TextStyle(
+                      color: AppTheme.ink.withValues(alpha: 0.68),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (_visibleSections.isEmpty)
+                _EmptySearch(
+                  onClear: () {
+                    _searchController.clear();
+                    setState(() => _selectedSection = null);
+                  },
+                )
+              else
+                for (final section in _visibleSections) ...[
+                  _SoloSection(section: section),
+                  const SizedBox(height: 24),
+                ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _FilterChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      selected: selected,
+      onSelected: (_) => onTap(),
+      avatar: Icon(icon, size: 18, color: selected ? AppTheme.night : color),
+      label: Text(label),
+      selectedColor: color,
+      backgroundColor: AppTheme.panelLight,
+      side: BorderSide(color: selected ? AppTheme.ink : color, width: 2),
+      labelStyle: TextStyle(
+        color: selected ? AppTheme.night : AppTheme.ink,
+        fontWeight: FontWeight.w900,
+      ),
+    ),
+  );
+}
+
+class _EmptySearch extends StatelessWidget {
+  final VoidCallback onClear;
+
+  const _EmptySearch({required this.onClear});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(28),
+    decoration: AppTheme.dashedPanel(fill: AppTheme.panelLight),
+    child: Column(
+      children: [
+        const Icon(Icons.search_off_rounded, size: 58, color: AppTheme.cyan),
+        const SizedBox(height: 12),
+        Text(
+          'No games found',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Try another name or browse every category.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppTheme.ink.withValues(alpha: 0.7)),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: onClear,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('SHOW ALL GAMES'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SoloSectionData {
@@ -98,11 +275,14 @@ class _SoloSectionData {
 }
 
 class _SoloGameData {
+  final String id;
   final String title;
   final String note;
   final IconData icon;
 
-  const _SoloGameData(this.title, this.note, this.icon);
+  const _SoloGameData(this.id, this.title, this.note, this.icon);
+
+  String get coverAsset => 'assets/images/solo_games/covers/$id.png';
 }
 
 const _soloSections = [
@@ -111,16 +291,54 @@ const _soloSections = [
     icon: Icons.extension_rounded,
     color: AppTheme.lime,
     games: [
-      _SoloGameData('Sudoku', 'Generator, solver, difficulty', Icons.grid_on),
-      _SoloGameData('2048', 'Slide and merge tiles', Icons.view_comfy_rounded),
-      _SoloGameData('Minesweeper', 'Classic mine grid', Icons.blur_on_rounded),
-      _SoloGameData('Nonograms', 'Picture logic puzzles', Icons.apps_rounded),
-      _SoloGameData('15-Puzzle', 'Sliding image board', Icons.crop_square),
-      _SoloGameData('Lights Out', 'Toggle all lights off', Icons.lightbulb),
-      _SoloGameData('Flow', 'Connect pipes', Icons.account_tree_rounded),
-      _SoloGameData('Solitaire', 'Klondike, FreeCell, Spider', Icons.style),
-      _SoloGameData('Mahjong', 'Tile matching', Icons.grid_view_rounded),
-      _SoloGameData('Memory', 'Flip and match cards', Icons.copy_all_rounded),
+      _SoloGameData(
+        'sudoku',
+        'Sudoku',
+        'Complete the number grid',
+        Icons.grid_on,
+      ),
+      _SoloGameData(
+        '2048',
+        '2048',
+        'Slide and merge tiles',
+        Icons.view_comfy_rounded,
+      ),
+      _SoloGameData(
+        'minesweeper',
+        'Minesweeper',
+        'Clear the hidden minefield',
+        Icons.blur_on_rounded,
+      ),
+      _SoloGameData(
+        'nonogram',
+        'Nonograms',
+        'Reveal the pixel picture',
+        Icons.apps_rounded,
+      ),
+      _SoloGameData(
+        'fifteen',
+        '15-Puzzle',
+        'Put every tile in order',
+        Icons.crop_square,
+      ),
+      _SoloGameData(
+        'lights',
+        'Lights Out',
+        'Toggle all lights off',
+        Icons.lightbulb,
+      ),
+      _SoloGameData(
+        'flow',
+        'Flow',
+        'Connect matching colors',
+        Icons.account_tree_rounded,
+      ),
+      _SoloGameData(
+        'memory',
+        'Memory',
+        'Flip and match symbols',
+        Icons.copy_all_rounded,
+      ),
     ],
   ),
   _SoloSectionData(
@@ -128,10 +346,30 @@ const _soloSections = [
     icon: Icons.text_fields_rounded,
     color: AppTheme.cyan,
     games: [
-      _SoloGameData('Wordle', 'Daily or endless words', Icons.edit_rounded),
-      _SoloGameData('Anagram', 'Word scramble', Icons.shuffle_rounded),
-      _SoloGameData('Hangman', 'Guess before the drawing', Icons.gesture),
-      _SoloGameData('Crossword', 'Puzzle bank needed', Icons.dashboard),
+      _SoloGameData(
+        'wordle',
+        'Wordle',
+        'Find the five-letter word',
+        Icons.edit_rounded,
+      ),
+      _SoloGameData(
+        'anagram',
+        'Anagram',
+        'Unscramble each word',
+        Icons.shuffle_rounded,
+      ),
+      _SoloGameData(
+        'hangman',
+        'Hangman',
+        'Guess before time runs out',
+        Icons.gesture,
+      ),
+      _SoloGameData(
+        'crossword',
+        'Crossword',
+        'Solve intersecting clues',
+        Icons.dashboard,
+      ),
     ],
   ),
   _SoloSectionData(
@@ -139,14 +377,49 @@ const _soloSections = [
     icon: Icons.bolt_rounded,
     color: AppTheme.ctaFill,
     games: [
-      _SoloGameData('Snake', 'Classic grid chase', Icons.timeline_rounded),
-      _SoloGameData('Tetris', 'Falling blocks', Icons.view_module_rounded),
-      _SoloGameData('Tapper', 'Flappy-style timing', Icons.touch_app_rounded),
-      _SoloGameData('Breakout', 'Brick breaker', Icons.sports_esports),
-      _SoloGameData('Dino Run', 'No Signal runner', Icons.directions_run),
-      _SoloGameData('Pong', 'Play vs AI', Icons.sports_tennis),
-      _SoloGameData('Whack', 'Fast target taps', Icons.ads_click_rounded),
-      _SoloGameData('Simon', 'Color sequence memory', Icons.palette_rounded),
+      _SoloGameData(
+        'snake',
+        'Snake',
+        'Classic grid chase',
+        Icons.timeline_rounded,
+      ),
+      _SoloGameData(
+        'tetris',
+        'Tetris',
+        'Clear falling block lines',
+        Icons.view_module_rounded,
+      ),
+      _SoloGameData(
+        'tapper',
+        'Tapper',
+        'Stay in the air',
+        Icons.touch_app_rounded,
+      ),
+      _SoloGameData(
+        'breakout',
+        'Breakout',
+        'Break every brick',
+        Icons.sports_esports,
+      ),
+      _SoloGameData(
+        'dino',
+        'Dino Run',
+        'Jump the obstacles',
+        Icons.directions_run,
+      ),
+      _SoloGameData('pong', 'Pong', 'Play against the AI', Icons.sports_tennis),
+      _SoloGameData(
+        'whack',
+        'Whack',
+        'Hit fast targets',
+        Icons.ads_click_rounded,
+      ),
+      _SoloGameData(
+        'simon',
+        'Simon',
+        'Repeat the color sequence',
+        Icons.palette_rounded,
+      ),
     ],
   ),
   _SoloSectionData(
@@ -154,22 +427,55 @@ const _soloSections = [
     icon: Icons.grid_4x4_rounded,
     color: AppTheme.hueBoard,
     games: [
-      _SoloGameData('Tic-tac-toe', 'Minimax AI', Icons.tag_rounded),
-      _SoloGameData('Connect Four', 'Play vs AI', Icons.grid_3x3_rounded),
-      _SoloGameData('Checkers', 'AI opponent', Icons.radio_button_checked),
-      _SoloGameData('Chess', 'Light engine', Icons.castle_rounded),
-      _SoloGameData('Reversi', 'Othello strategy', Icons.circle_outlined),
-      _SoloGameData('Dots and Boxes', 'AI boxes', Icons.more_horiz),
+      _SoloGameData(
+        'tic_tac_toe',
+        'Tic-tac-toe',
+        'Play against smart AI',
+        Icons.tag_rounded,
+      ),
+      _SoloGameData(
+        'connect_four',
+        'Connect Four',
+        'Drop four before the AI',
+        Icons.grid_3x3_rounded,
+      ),
+      _SoloGameData(
+        'checkers',
+        'Checkers',
+        'Capture the AI pieces',
+        Icons.radio_button_checked,
+      ),
+      _SoloGameData(
+        'chess',
+        'Chess',
+        'Quick chess against AI',
+        Icons.castle_rounded,
+      ),
+      _SoloGameData(
+        'reversi',
+        'Reversi',
+        'Control the board',
+        Icons.circle_outlined,
+      ),
+      _SoloGameData(
+        'dots',
+        'Dots and Boxes',
+        'Claim more boxes than AI',
+        Icons.more_horiz,
+      ),
     ],
   ),
   _SoloSectionData(
-    title: 'Dice / Cards',
+    title: 'Dice',
     icon: Icons.casino_rounded,
     color: AppTheme.hueClassic,
     games: [
-      _SoloGameData('Yahtzee', 'Solo score chase', Icons.casino),
-      _SoloGameData('Blackjack', 'Against dealer', Icons.style_rounded),
-      _SoloGameData('Video Poker', 'Draw and hold', Icons.local_atm_rounded),
+      _SoloGameData(
+        'yahtzee',
+        'Yahtzee',
+        'Thirteen-round score chase',
+        Icons.casino,
+      ),
     ],
   ),
 ];
@@ -219,7 +525,7 @@ class _SoloSection extends StatelessWidget {
             crossAxisCount: 2,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            childAspectRatio: 1.28,
+            childAspectRatio: 1.52,
           ),
           itemBuilder: (context, index) {
             final game = section.games[index];
@@ -239,76 +545,107 @@ class _SoloGameCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: AppTheme.stickerBox(
-        fill: AppTheme.panelLight,
-        borderColor: color,
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppTheme.cornerRadius),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              SoloGameScreen(gameId: game.id, title: game.title, accent: color),
+        ),
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -6,
-            top: -8,
-            child: Icon(game.icon, color: color.withOpacity(0.28), size: 56),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Container(
+        decoration: AppTheme.stickerBox(
+          fill: AppTheme.night,
+          borderColor: AppTheme.ink.withValues(alpha: 0.8),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.cornerRadius),
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Container(
-                width: 34,
-                height: 34,
+              Image.asset(
+                game.coverAsset,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                filterQuality: FilterQuality.medium,
+                semanticLabel: '${game.title} cover art',
+              ),
+              DecoratedBox(
                 decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(game.icon, color: AppTheme.night, size: 20),
-              ),
-              const Spacer(),
-              Text(
-                game.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  height: 0.92,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.48, 1],
+                    colors: [
+                      Colors.black.withValues(alpha: 0.02),
+                      Colors.black.withValues(alpha: 0.10),
+                      Colors.black.withValues(alpha: 0.78),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 5),
-              Text(
-                game.note,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppTheme.ink.withOpacity(0.74),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  height: 1.05,
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Icon(
+                  Icons.favorite,
+                  color: AppTheme.ink.withValues(alpha: 0.92),
+                  size: 20,
+                ),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      game.title,
+                      textAlign: TextAlign.start,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: AppTheme.ink,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 23,
+                        height: 0.86,
+                        shadows: const [
+                          Shadow(
+                            color: Colors.black,
+                            offset: Offset(2, 3),
+                            blurRadius: 0,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      game.note,
+                      textAlign: TextAlign.start,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink.withValues(alpha: 0.84),
+                        shadows: const [
+                          Shadow(
+                            color: Colors.black,
+                            offset: Offset(0, 1),
+                            blurRadius: 3,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppTheme.night.withOpacity(0.7),
-                borderRadius: BorderRadius.circular(99),
-                border: Border.all(color: AppTheme.ink.withOpacity(0.22)),
-              ),
-              child: const Text(
-                'SOLO',
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                  color: AppTheme.lime,
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -328,7 +665,7 @@ class _SignalBadge extends StatelessWidget {
         border: Border.all(color: AppTheme.ink, width: 2),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.55),
+            color: Colors.black.withValues(alpha: 0.55),
             offset: const Offset(3, 4),
           ),
         ],

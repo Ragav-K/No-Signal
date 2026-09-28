@@ -539,6 +539,21 @@ void main() {
         contains('not sitting on a silent last card'),
       );
     });
+
+    test('a caller who is not seated cannot penalise a player', () {
+      final state = _apply(
+        _withHand(base, 'p0', [
+          const UnoCard(UnoColour.red, UnoRank.n7),
+          const UnoCard(UnoColour.blue, UnoRank.n1),
+        ]),
+        const PlayCard(playerId: 'p0', handIndex: 0),
+      );
+
+      expect(
+        _rejection(state, const CatchUno(callerId: 'intruder', targetId: 'p0')),
+        contains('No such caller'),
+      );
+    });
   });
 
   group('winning', () {

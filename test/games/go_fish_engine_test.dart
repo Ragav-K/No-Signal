@@ -119,7 +119,11 @@ void main() {
       expect(
         _rejection(
           state,
-          AskForRank(playerId: 'p0', targetPlayerId: 'p0', rank: GoFishRank.ace),
+          AskForRank(
+            playerId: 'p0',
+            targetPlayerId: 'p0',
+            rank: GoFishRank.ace,
+          ),
         ),
         contains('cannot ask yourself'),
       );
@@ -257,14 +261,19 @@ void main() {
     setUp(() => base = engine.createInitialState(_setup()));
 
     test('a completed set of four lays down as a book and scores a point', () {
-      final state = _withHands(base, {
-        'p0': [
-          const GoFishCard(GoFishSuit.clubs, GoFishRank.king),
-          const GoFishCard(GoFishSuit.hearts, GoFishRank.king),
-          const GoFishCard(GoFishSuit.spades, GoFishRank.king),
-        ],
-        'p1': [const GoFishCard(GoFishSuit.diamonds, GoFishRank.king)],
-      });
+      final state =
+          _withHands(base, {
+            'p0': [
+              const GoFishCard(GoFishSuit.clubs, GoFishRank.king),
+              const GoFishCard(GoFishSuit.hearts, GoFishRank.king),
+              const GoFishCard(GoFishSuit.spades, GoFishRank.king),
+            ],
+            'p1': [const GoFishCard(GoFishSuit.diamonds, GoFishRank.king)],
+          }).copyWith(
+            drawPile: base.drawPile
+                .where((card) => card.rank != GoFishRank.king)
+                .toList(),
+          );
 
       final result = _apply(
         state,
@@ -272,26 +281,16 @@ void main() {
       );
 
       expect(result.booksOf('p0'), [GoFishRank.king]);
-      expect(result.handOf('p0').where((c) => c.rank == GoFishRank.king), isEmpty);
+      expect(
+        result.handOf('p0').where((c) => c.rank == GoFishRank.king),
+        isEmpty,
+      );
       expect(engine.roundScores(result)['p0'], 1);
     });
-  });
 
-  group('end of game', () {
-    test('all books claimed ends the round and the highest book count wins', () {
-      // Two players, each about to complete their last book, engineered by
-      // hand so there is no search over seeds involved.
-      var state = engine.createInitialState(_setup(players: 2, seed: 7));
-
-      // Give p0 twelve complete books already and one rank away from the
-      // thirteenth; give p1 the fourth card of that rank.
-      final allRanks = GoFishRank.values;
-      final booked = allRanks.sublist(0, 12);
+    test('an emptied hand refills so the player cannot deadlock', () {
+      var state = engine.createInitialState(_setup(players: 2));
       state = state.copyWith(
-        books: {
-          'p0': booked,
-          'p1': const [],
-        },
         hands: {
           'p0': [
             const GoFishCard(GoFishSuit.clubs, GoFishRank.king),
@@ -300,52 +299,120 @@ void main() {
           ],
           'p1': [const GoFishCard(GoFishSuit.diamonds, GoFishRank.king)],
         },
-        drawPile: const [],
+        drawPile: const [
+          GoFishCard(GoFishSuit.clubs, GoFishRank.ace),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r2),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r3),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r4),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r5),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r6),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r7),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r8),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r9),
+          GoFishCard(GoFishSuit.clubs, GoFishRank.r10),
+        ],
       );
 
       final result = _apply(
         state,
-        AskForRank(playerId: 'p0', targetPlayerId: 'p1', rank: GoFishRank.king),
+        const AskForRank(
+          playerId: 'p0',
+          targetPlayerId: 'p1',
+          rank: GoFishRank.king,
+        ),
       );
 
-      expect(result.phase, GoFishPhase.finished);
-      expect(engine.isComplete(result), isTrue);
-      expect(result.winnerIds, ['p0']);
-      expect(engine.roundScores(result)['p0'], 13);
-    });
+      expect(result.booksOf('p0'), contains(GoFishRank.king));
+      expect(result.handOf('p0'), isNotEmpty);
+      expect(result.handOf('p1'), isEmpty);
+      expect(result.drawPile, hasLength(3));
+      expect(result.phase, GoFishPhase.playing);
 
+      final afterMiss = _apply(
+        result,
+        const AskForRank(
+          playerId: 'p0',
+          targetPlayerId: 'p1',
+          rank: GoFishRank.r10,
+        ),
+      );
+
+      expect(afterMiss.currentPlayer, 'p1');
+      expect(afterMiss.handOf('p1'), isNotEmpty);
+      expect(afterMiss.drawPile, isEmpty);
+    });
+  });
+
+  group('end of game', () {
     test(
-      'an empty deck with nothing left askable for the next player on turn '
-      'ends the round',
+      'all books claimed ends the round and the highest book count wins',
       () {
-        // p0 asks p1 for aces and misses. The deck is empty, so it is a
-        // plain "go fish" that finds nothing to draw and the turn passes to
-        // p1 — who is left holding no aces and nothing else either, so
-        // p1 cannot make any legal ask and the round has to end right there.
-        var state = engine.createInitialState(_setup(players: 2, seed: 5));
+        // Two players, each about to complete their last book, engineered by
+        // hand so there is no search over seeds involved.
+        var state = engine.createInitialState(_setup(players: 2, seed: 7));
+
+        // Give p0 twelve complete books already and one rank away from the
+        // thirteenth; give p1 the fourth card of that rank.
+        final allRanks = GoFishRank.values;
+        final booked = allRanks.sublist(0, 12);
         state = state.copyWith(
+          books: {'p0': booked, 'p1': const []},
           hands: {
-            'p0': [const GoFishCard(GoFishSuit.clubs, GoFishRank.ace)],
-            'p1': const [],
+            'p0': [
+              const GoFishCard(GoFishSuit.clubs, GoFishRank.king),
+              const GoFishCard(GoFishSuit.hearts, GoFishRank.king),
+              const GoFishCard(GoFishSuit.spades, GoFishRank.king),
+            ],
+            'p1': [const GoFishCard(GoFishSuit.diamonds, GoFishRank.king)],
           },
           drawPile: const [],
-          books: {
-            'p0': [GoFishRank.r2],
-            'p1': const [],
-          },
         );
 
         final result = _apply(
           state,
-          AskForRank(playerId: 'p0', targetPlayerId: 'p1', rank: GoFishRank.ace),
+          AskForRank(
+            playerId: 'p0',
+            targetPlayerId: 'p1',
+            rank: GoFishRank.king,
+          ),
         );
 
-        expect(result.currentPlayer, 'p1');
-        expect(result.askableRanksFor('p1'), isEmpty);
         expect(result.phase, GoFishPhase.finished);
         expect(engine.isComplete(result), isTrue);
+        expect(result.winnerIds, ['p0']);
+        expect(engine.roundScores(result)['p0'], 13);
       },
     );
+
+    test('an empty deck with nothing left askable for the next player on turn '
+        'ends the round', () {
+      // p0 asks p1 for aces and misses. The deck is empty, so it is a
+      // plain "go fish" that finds nothing to draw and the turn passes to
+      // p1 — who is left holding no aces and nothing else either, so
+      // p1 cannot make any legal ask and the round has to end right there.
+      var state = engine.createInitialState(_setup(players: 2, seed: 5));
+      state = state.copyWith(
+        hands: {
+          'p0': [const GoFishCard(GoFishSuit.clubs, GoFishRank.ace)],
+          'p1': const [],
+        },
+        drawPile: const [],
+        books: {
+          'p0': [GoFishRank.r2],
+          'p1': const [],
+        },
+      );
+
+      final result = _apply(
+        state,
+        AskForRank(playerId: 'p0', targetPlayerId: 'p1', rank: GoFishRank.ace),
+      );
+
+      expect(result.currentPlayer, 'p1');
+      expect(result.askableRanksFor('p1'), isEmpty);
+      expect(result.phase, GoFishPhase.finished);
+      expect(engine.isComplete(result), isTrue);
+    });
 
     test('askableRanksFor reports emptiness once a hand is empty', () {
       final state = engine
@@ -404,7 +471,11 @@ void main() {
       expect(
         engine.authorityOf(
           base,
-          AskForRank(playerId: 'p2', targetPlayerId: 'p1', rank: GoFishRank.ace),
+          AskForRank(
+            playerId: 'p2',
+            targetPlayerId: 'p1',
+            rank: GoFishRank.ace,
+          ),
         ),
         isA<AuthoredBy>().having((a) => a.playerId, 'playerId', 'p2'),
       );

@@ -59,6 +59,7 @@ class GoFishEngine implements GameEngine<GoFishState, AskForRank, GoFishView> {
     // straight out). Lay those down before play starts, same as you would at
     // a real table sorting your hand.
     state = _layDownBooks(state, order);
+    state = _refillEmptyHands(state, order);
     return _checkEnd(state);
   }
 
@@ -98,13 +99,10 @@ class GoFishEngine implements GameEngine<GoFishState, AskForRank, GoFishView> {
       final askerHand = [...state.handOf(asker), ...matches];
 
       var next = state.copyWith(
-        hands: {
-          ...state.hands,
-          asker: askerHand,
-          target: targetHand,
-        },
+        hands: {...state.hands, asker: askerHand, target: targetHand},
       );
       next = _layDownBooks(next, [asker]);
+      next = _refillEmptyHands(next, [asker]);
       next = next.copyWith(
         lastResult: GoFishAskResult(
           askerId: asker,
@@ -156,6 +154,8 @@ class GoFishEngine implements GameEngine<GoFishState, AskForRank, GoFishView> {
     }
     // else: caught what they fished for, so the same player goes again.
 
+    next = _refillEmptyHands(next, [next.currentPlayer]);
+
     return MoveAccepted(_checkEnd(next));
   }
 
@@ -193,6 +193,34 @@ class GoFishEngine implements GameEngine<GoFishState, AskForRank, GoFishView> {
     }
 
     return state.copyWith(hands: hands, books: books);
+  }
+
+  /// Deals a fresh hand to players who have run out of cards while the pond
+  /// still contains cards. Without this, laying down a player's final book
+  /// can leave the round in `playing` with no legal move for that player.
+  ///
+  /// A refill can itself contain a complete book, so keep laying down and
+  /// refilling until the player has something to ask with or the pile is dry.
+  GoFishState _refillEmptyHands(
+    GoFishState state,
+    Iterable<PlayerId> playerIds,
+  ) {
+    var next = state;
+    final refillSize = handSizeFor(state.playerOrder.length);
+
+    for (final id in playerIds.toSet()) {
+      while (next.handOf(id).isEmpty && next.drawPile.isNotEmpty) {
+        final pile = [...next.drawPile];
+        final hand = <GoFishCard>[];
+        while (hand.length < refillSize && pile.isNotEmpty) {
+          hand.add(pile.removeLast());
+        }
+        next = next.copyWith(hands: {...next.hands, id: hand}, drawPile: pile);
+        next = _layDownBooks(next, [id]);
+      }
+    }
+
+    return next;
   }
 
   // --- End of game --------------------------------------------------------
@@ -249,7 +277,8 @@ class GoFishEngine implements GameEngine<GoFishState, AskForRank, GoFishView> {
         for (final id in state.playerOrder) id: state.handOf(id).length,
       },
       books: {
-        for (final id in state.playerOrder) id: List.unmodifiable(state.booksOf(id)),
+        for (final id in state.playerOrder)
+          id: List.unmodifiable(state.booksOf(id)),
       },
       playerOrder: List.unmodifiable(state.playerOrder),
       drawPileCount: state.drawPile.length,
@@ -284,16 +313,15 @@ class GoFishEngine implements GameEngine<GoFishState, AskForRank, GoFishView> {
   };
 
   @override
-  AskForRank moveFromJson(Map<String, Object?> json) =>
-      switch (json['type'] as String?) {
-        'ask' => AskForRank(
-          playerId: json['playerId']! as PlayerId,
-          targetPlayerId: json['targetPlayerId']! as PlayerId,
-          rank: GoFishRank.values.byName(json['rank']! as String),
-        ),
-        final unknown =>
-          throw ArgumentError('Unknown Go Fish move type: $unknown'),
-      };
+  AskForRank moveFromJson(Map<String, Object?> json) => switch (json['type']
+      as String?) {
+    'ask' => AskForRank(
+      playerId: json['playerId']! as PlayerId,
+      targetPlayerId: json['targetPlayerId']! as PlayerId,
+      rank: GoFishRank.values.byName(json['rank']! as String),
+    ),
+    final unknown => throw ArgumentError('Unknown Go Fish move type: $unknown'),
+  };
 
   @override
   Map<String, Object?> viewToJson(GoFishView view) => {
@@ -328,9 +356,11 @@ class GoFishEngine implements GameEngine<GoFishState, AskForRank, GoFishView> {
     yourTurn: json['yourTurn']! as bool,
     handCounts: (json['handCounts']! as Map).cast<PlayerId, int>(),
     books: {
-      for (final entry in (json['books']! as Map).cast<String, Object?>().entries)
+      for (final entry
+          in (json['books']! as Map).cast<String, Object?>().entries)
         entry.key: [
-          for (final r in entry.value! as List) GoFishRank.values.byName(r as String),
+          for (final r in entry.value! as List)
+            GoFishRank.values.byName(r as String),
         ],
     },
     playerOrder: (json['playerOrder']! as List).cast<PlayerId>(),

@@ -280,6 +280,9 @@ class UnoEngine implements GameEngine<UnoState, UnoMove, UnoView> {
     if (state.phase != UnoPhase.playing) {
       return const MoveRejected('The round is over');
     }
+    if (!state.playerOrder.contains(move.callerId)) {
+      return const MoveRejected('No such caller');
+    }
     if (!state.catchable.contains(move.targetId)) {
       return const MoveRejected('They are not sitting on a silent last card');
     }
