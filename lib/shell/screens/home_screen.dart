@@ -7,6 +7,7 @@ import '../../session/session_controller.dart';
 import '../../theme.dart';
 import '../game_module.dart';
 import '../game_registry.dart';
+import '../quick_play_controller.dart';
 import 'category_picker_screen.dart';
 import 'players_screen.dart';
 import 'scoreboard_screen.dart';
@@ -18,13 +19,13 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<SessionController>();
+    final quickPlay = context.watch<QuickPlayController>();
     final registry = context.read<GameRegistry>();
     final count = session.playerCount;
 
-    final ready = <GameModule>[];
-    for (final module in registry.all) {
-      if (module.blockedReason(count) == null) ready.add(module);
-    }
+    final quickPlayGames = registry.all
+        .where((module) => quickPlay.contains(module.id))
+        .toList();
     final modes = _HomeMode.build(registry.all);
 
     return Scaffold(
@@ -65,7 +66,7 @@ class HomeScreen extends StatelessWidget {
                     modes: modes,
                     count: count,
                     session: session,
-                    quickPlay: ready,
+                    quickPlay: quickPlayGames,
                   ),
                 ],
               ),
@@ -170,7 +171,7 @@ class _HomeMode {
     return [
       _HomeMode(
         title: 'Quick Play',
-        subtitle: 'Start fast',
+        subtitle: 'Your saved games',
         asset: 'assets/images/home_modes/quick_play.png',
         color: AppTheme.ctaFill,
         modules: all,
@@ -267,6 +268,7 @@ class _ModeGrid extends StatelessWidget {
             modules: quickPlay,
             count: count,
             session: session,
+            isQuickPlay: true,
           ),
         ),
       );
@@ -288,12 +290,13 @@ class _ModeGrid extends StatelessWidget {
   }
 }
 
-class _ModeGamesScreen extends StatelessWidget {
+class _ModeGamesScreen extends StatefulWidget {
   final String title;
   final String subtitle;
   final List<GameModule> modules;
   final int count;
   final SessionController session;
+  final bool isQuickPlay;
 
   const _ModeGamesScreen({
     required this.title,
@@ -301,7 +304,44 @@ class _ModeGamesScreen extends StatelessWidget {
     required this.modules,
     required this.count,
     required this.session,
+    this.isQuickPlay = false,
   });
+
+  @override
+  State<_ModeGamesScreen> createState() => _ModeGamesScreenState();
+}
+
+class _ModeGamesScreenState extends State<_ModeGamesScreen> {
+  final _searchController = TextEditingController();
+  String? _selectedCategory;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<_GameCategoryGroup> get _visibleGroups {
+    final query = _searchController.text.trim().toLowerCase();
+    return [
+      for (final category in _gameCategories)
+        if (_selectedCategory == null || _selectedCategory == category.title)
+          _GameCategoryGroup(
+            category: category,
+            modules: [
+              for (final module in widget.modules)
+                if (_categoryFor(module).title == category.title &&
+                    (query.isEmpty ||
+                        module.title.toLowerCase().contains(query) ||
+                        module.tagline.toLowerCase().contains(query)))
+                  module,
+            ],
+          ),
+    ].where((group) => group.modules.isNotEmpty).toList();
+  }
+
+  int get _visibleCount =>
+      _visibleGroups.fold(0, (total, group) => total + group.modules.length);
 
   @override
   Widget build(BuildContext context) {
@@ -321,7 +361,7 @@ class _ModeGamesScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      title.toUpperCase(),
+                      widget.title.toUpperCase(),
                       style: Theme.of(context).textTheme.displaySmall?.copyWith(
                         fontSize: 34,
                         height: 0.9,
@@ -338,35 +378,270 @@ class _ModeGamesScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                subtitle,
+                widget.subtitle,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: AppTheme.ink.withOpacity(0.78),
                   fontWeight: FontWeight.w900,
                 ),
               ),
               const SizedBox(height: 20),
-              if (modules.isEmpty)
+              if (widget.modules.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: AppTheme.dashedPanel(fill: AppTheme.panelLight),
                   child: Text(
-                    'No games are ready for this mode yet.',
+                    widget.isQuickPlay
+                        ? 'No Quick Play games yet. Tap the heart on any game to add it here.'
+                        : 'No games are ready for this mode yet.',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 )
-              else
-                _TileGrid(
-                  modules: modules,
-                  blocked: false,
-                  count: count,
-                  session: session,
+              else ...[
+                TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Search ${widget.title.toLowerCase()}',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() {});
+                            },
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                  ),
                 ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      _ModeCategoryChip(
+                        label: 'All',
+                        icon: Icons.apps_rounded,
+                        color: AppTheme.ctaFill,
+                        selected: _selectedCategory == null,
+                        onTap: () => setState(() => _selectedCategory = null),
+                      ),
+                      for (final category in _gameCategories)
+                        if (widget.modules.any(
+                          (module) =>
+                              _categoryFor(module).title == category.title,
+                        ))
+                          _ModeCategoryChip(
+                            label: category.title,
+                            icon: category.icon,
+                            color: category.color,
+                            selected: _selectedCategory == category.title,
+                            onTap: () => setState(
+                              () => _selectedCategory = category.title,
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _selectedCategory?.toUpperCase() ?? 'ALL GAMES',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    Text(
+                      '$_visibleCount available',
+                      style: TextStyle(
+                        color: AppTheme.ink.withValues(alpha: 0.68),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (_visibleGroups.isEmpty)
+                  _ModeEmptySearch(
+                    onClear: () {
+                      _searchController.clear();
+                      setState(() => _selectedCategory = null);
+                    },
+                  )
+                else
+                  for (final group in _visibleGroups) ...[
+                    _ModeCategorySection(
+                      group: group,
+                      count: widget.count,
+                      session: widget.session,
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+              ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _GameCategory {
+  final String title;
+  final IconData icon;
+  final Color color;
+
+  const _GameCategory(this.title, this.icon, this.color);
+}
+
+class _GameCategoryGroup {
+  final _GameCategory category;
+  final List<GameModule> modules;
+
+  const _GameCategoryGroup({required this.category, required this.modules});
+}
+
+const _gameCategories = [
+  _GameCategory('Cards', Icons.style_rounded, AppTheme.hueCards),
+  _GameCategory('Party / Talking', Icons.groups_rounded, AppTheme.hueTalking),
+  _GameCategory('Board Games', Icons.dashboard_rounded, AppTheme.hueBoard),
+  _GameCategory(
+    'Secret Roles',
+    Icons.visibility_off_rounded,
+    AppTheme.hueSecrets,
+  ),
+  _GameCategory('Classics', Icons.stars_rounded, AppTheme.hueClassic),
+];
+
+_GameCategory _categoryFor(GameModule module) {
+  for (final category in _gameCategories) {
+    if (category.color == module.color) return category;
+  }
+  return _gameCategories.last;
+}
+
+class _ModeCategoryChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ModeCategoryChip({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      selected: selected,
+      onSelected: (_) => onTap(),
+      avatar: Icon(icon, size: 18, color: selected ? AppTheme.night : color),
+      label: Text(label),
+      selectedColor: color,
+      backgroundColor: AppTheme.panelLight,
+      side: BorderSide(color: selected ? AppTheme.ink : color, width: 2),
+      labelStyle: TextStyle(
+        color: selected ? AppTheme.night : AppTheme.ink,
+        fontWeight: FontWeight.w900,
+      ),
+    ),
+  );
+}
+
+class _ModeCategorySection extends StatelessWidget {
+  final _GameCategoryGroup group;
+  final int count;
+  final SessionController session;
+
+  const _ModeCategorySection({
+    required this.group,
+    required this.count,
+    required this.session,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: group.category.color,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppTheme.ink, width: 2),
+            ),
+            child: Icon(group.category.icon, color: AppTheme.night, size: 21),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              group.category.title.toUpperCase(),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontSize: 24,
+                shadows: const [
+                  Shadow(color: Colors.black, offset: Offset(2, 2)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _TileGrid(
+        modules: group.modules,
+        blocked: false,
+        count: count,
+        session: session,
+      ),
+    ],
+  );
+}
+
+class _ModeEmptySearch extends StatelessWidget {
+  final VoidCallback onClear;
+
+  const _ModeEmptySearch({required this.onClear});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(28),
+    decoration: AppTheme.dashedPanel(fill: AppTheme.panelLight),
+    child: Column(
+      children: [
+        const Icon(Icons.search_off_rounded, size: 58, color: AppTheme.cyan),
+        const SizedBox(height: 12),
+        Text(
+          'No games found',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Try another name or browse every category.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppTheme.ink.withValues(alpha: 0.7)),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: onClear,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('SHOW ALL GAMES'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ModeCard extends StatelessWidget {
@@ -685,6 +960,8 @@ class _GameTile extends StatelessWidget {
     final blocked = blockedReason != null;
     final textColor = blocked ? AppTheme.offInk : AppTheme.ink;
     final image = _gameImageFor(module.id);
+    final quickPlay = context.watch<QuickPlayController>();
+    final savedToQuickPlay = quickPlay.contains(module.id);
 
     return DecoratedBox(
       decoration: AppTheme.stickerBox(
@@ -725,14 +1002,37 @@ class _GameTile extends StatelessWidget {
                     ),
                   ),
                 Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Icon(
-                    blocked ? Icons.lock_outline_rounded : Icons.favorite,
-                    color: textColor.withOpacity(0.92),
-                    size: 20,
+                  top: 4,
+                  right: 4,
+                  child: IconButton(
+                    tooltip: savedToQuickPlay
+                        ? 'Remove from Quick Play'
+                        : 'Add to Quick Play',
+                    onPressed: () => quickPlay.toggle(module.id),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppTheme.night.withValues(alpha: 0.64),
+                      minimumSize: const Size(38, 38),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: Icon(
+                      savedToQuickPlay
+                          ? Icons.favorite
+                          : Icons.favorite_border_rounded,
+                      color: savedToQuickPlay ? AppTheme.ctaFill : AppTheme.ink,
+                      size: 21,
+                    ),
                   ),
                 ),
+                if (blocked)
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    child: Icon(
+                      Icons.lock_outline_rounded,
+                      color: textColor.withValues(alpha: 0.92),
+                      size: 20,
+                    ),
+                  ),
                 Positioned(
                   left: 12,
                   right: 12,

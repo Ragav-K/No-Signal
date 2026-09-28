@@ -39,6 +39,7 @@ import 'games/would_you_rather/would_you_rather_module.dart';
 import 'games/yahtzee/yahtzee_module.dart';
 import 'session/session_controller.dart';
 import 'shell/game_registry.dart';
+import 'shell/quick_play_controller.dart';
 import 'shell/screens/home_screen.dart';
 import 'theme.dart';
 
@@ -51,13 +52,20 @@ Future<void> main() async {
 
   final session = SessionController();
   await session.init();
+  final quickPlay = QuickPlayController();
+  await quickPlay.init();
 
-  runApp(NoSignalApp(session: session));
+  runApp(NoSignalApp(session: session, quickPlay: quickPlay));
 }
 
 class NoSignalApp extends StatelessWidget {
   final SessionController session;
-  const NoSignalApp({super.key, required this.session});
+  final QuickPlayController quickPlay;
+  const NoSignalApp({
+    super.key,
+    required this.session,
+    required this.quickPlay,
+  });
 
   /// THE game registry. Adding a game is one import plus one line here.
   static final _registry = GameRegistry([
@@ -103,6 +111,7 @@ class NoSignalApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: session),
+        ChangeNotifierProvider.value(value: quickPlay),
         Provider<GameRegistry>.value(value: _registry),
       ],
       child: MaterialApp(
