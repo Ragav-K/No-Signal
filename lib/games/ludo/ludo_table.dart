@@ -16,6 +16,11 @@ class LudoTable extends StatelessWidget {
   final void Function(LudoMove move) onMove;
   final String? notice;
 
+  /// The last throw and a number that changes with every throw. Only the
+  /// shared phone passes this, so a roll that could not be used is still
+  /// seen. Over the radio it stays null.
+  final ({int value, int count})? lastThrow;
+
   const LudoTable({
     super.key,
     required this.view,
@@ -23,6 +28,7 @@ class LudoTable extends StatelessWidget {
     required this.nameOf,
     required this.onMove,
     this.notice,
+    this.lastThrow,
   });
 
   @override
@@ -60,7 +66,13 @@ class LudoTable extends StatelessWidget {
               ),
             ),
           ),
-          _Controls(view: view, me: me, nameOf: nameOf, onMove: onMove),
+          _Controls(
+            view: view,
+            me: me,
+            nameOf: nameOf,
+            onMove: onMove,
+            lastThrow: lastThrow,
+          ),
         ],
       ),
     );
@@ -138,8 +150,10 @@ class _Controls extends StatelessWidget {
   final PlayerId me;
   final String Function(PlayerId) nameOf;
   final void Function(LudoMove move) onMove;
+  final ({int value, int count})? lastThrow;
 
   const _Controls({
+    this.lastThrow,
     required this.view,
     required this.me,
     required this.nameOf,
@@ -198,12 +212,10 @@ class _Controls extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               _Dice(
-                value: view.pendingRoll,
-                // pendingRoll always passes through null between real
-                // rolls (the engine refuses a roll while one is pending),
-                // so it can double as its own "a new roll just happened"
-                // signal — no separate counter needed.
-                rollSignature: view.pendingRoll,
+                value: lastThrow?.value ?? view.pendingRoll,
+                // Without a throw count, pendingRoll passes through null
+                // between rolls and so signals a new one by itself.
+                rollSignature: lastThrow?.count ?? view.pendingRoll,
                 colour: view.yourColour,
               ),
               const SizedBox(width: 18),

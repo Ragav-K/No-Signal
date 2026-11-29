@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/player.dart';
 import '../../shell/game_module.dart';
 import '../../session/session_controller.dart';
+import 'carrom_physics.dart';
 
 /// Carrom on one phone, passed round the table between shots.
 ///
@@ -43,63 +44,40 @@ class CarromScreen extends StatefulWidget {
   State<CarromScreen> createState() => _CarromScreenState();
 }
 
-enum _CoinKind { white, black, queen, striker }
-
-class _Coin {
-  Offset pos;
-  Offset vel;
-  final double radius;
-  final _CoinKind kind;
-  bool potted;
-
-  _Coin({required this.pos, required this.radius, required this.kind})
-    : vel = Offset.zero,
-      potted = false;
-}
-
 class _CarromScreenState extends State<CarromScreen>
     with SingleTickerProviderStateMixin {
   // Board space is a fixed 1000x1000 square; the painter scales it to
   // whatever the device gives it. Doing physics in a fixed space keeps the
   // simulation identical regardless of screen size.
-  static const double _boardSize = 1000;
-  static const double _margin = 46;
-  static const double _pocketRadius = 34;
-  static const double _coinRadius = 17;
-  static const double _strikerRadius = 21;
-  static const double _baselineY = _boardSize - _margin - 60;
+  static const double _boardSize = CarromPhysics.boardSize;
+  static const double _coinRadius = CarromPhysics.coinRadius;
+  static const double _strikerRadius = CarromPhysics.strikerRadius;
+  static const double _baselineY = CarromPhysics.baselineY;
 
-  static const double _friction = 0.985; // velocity multiplier per substep
-  static const double _minSpeed = 4.0; // below this, a coin is "stopped"
   static const double _maxPullDistance = 220;
-  static const double _powerScale = 6.5;
-  static const double _maxSpeed = 1400;
-  static const double _restitution = 0.92;
-
-  static final List<Offset> _pockets = [
-    const Offset(_margin, _margin),
-    const Offset(_boardSize - _margin, _margin),
-    const Offset(_margin, _boardSize - _margin),
-    const Offset(_boardSize - _margin, _boardSize - _margin),
-  ];
+  static const double _powerScale = 7;
+  static const double _maxSpeed = 1500;
+  static const double _substep = 1 / 360;
 
   late final List<Player> _players = widget.args.players;
   late final Map<PlayerId, int> _scores = {for (final p in _players) p.id: 0};
   int _turnIndex = 0;
 
-  late final List<_Coin> _coins = _initialCoins();
-  late final _Coin _striker = _coins.firstWhere(
-    (c) => c.kind == _CoinKind.striker,
+  late final List<Coin> _coins = _initialCoins();
+  late final Coin _striker = _coins.firstWhere(
+    (c) => c.kind == CoinKind.striker,
   );
 
   Ticker? _ticker;
   Duration _lastTick = Duration.zero;
   bool _simulating = false;
-  final Set<_Coin> _pottedThisShot = {};
+  final Set<Coin> _pottedThisShot = {};
   bool _strikerFouledThisShot = false;
 
   Offset? _dragStart;
   Offset? _dragCurrent;
+  bool _placing = false;
+  double _unsimulated = 0;
 
   bool _finished = false;
   bool _scoresApplied = false;
@@ -119,19 +97,18 @@ class _CarromScreenState extends State<CarromScreen>
     super.dispose();
   }
 
-  List<_Coin> _initialCoins() {
-    final coins = <_Coin>[];
+  List<Coin> _initialCoins() {
+    final coins = <Coin>[];
     const center = Offset(_boardSize / 2, _boardSize / 2);
 
-    coins.add(_Coin(pos: center, radius: _coinRadius, kind: _CoinKind.queen));
+    coins.add(Coin(pos: center, radius: _coinRadius, kind: CoinKind.queen));
 
     void ring(int count, double radius, double offsetDeg) {
       for (var i = 0; i < count; i++) {
         final angle = (offsetDeg + i * (360 / count)) * math.pi / 180;
-        final pos =
-            center + Offset(math.cos(angle), math.sin(angle)) * radius;
-        final kind = i.isEven ? _CoinKind.white : _CoinKind.black;
-        coins.add(_Coin(pos: pos, radius: _coinRadius, kind: kind));
+        final pos = center + Offset(math.cos(angle), math.sin(angle)) * radius;
+        final kind = i.isEven ? CoinKind.white : CoinKind.black;
+        coins.add(Coin(pos: pos, radius: _coinRadius, kind: kind));
       }
     }
 
@@ -139,10 +116,10 @@ class _CarromScreenState extends State<CarromScreen>
     ring(11, 128, 16);
 
     coins.add(
-      _Coin(
+      Coin(
         pos: const Offset(_boardSize / 2, _baselineY),
         radius: _strikerRadius,
-        kind: _CoinKind.striker,
+        kind: CoinKind.striker,
       ),
     );
 
@@ -158,18 +135,37 @@ class _CarromScreenState extends State<CarromScreen>
 
   void _panStart(DragStartDetails details, Size size) {
     if (_simulating || _finished) return;
+    final at = _toBoard(details.localPosition, size);
+    // A drag that begins on the baseline, away from the striker, slides it
+    // along. A drag that begins anywhere else aims.
+    _placing =
+        (at.dy - _baselineY).abs() < 45 &&
+        (at.dx - _striker.pos.dx).abs() > _strikerRadius * 2.5;
     setState(() {
-      _dragStart = _toBoard(details.localPosition, size);
-      _dragCurrent = _dragStart;
+      if (_placing) {
+        _moveStriker(at.dx);
+      } else {
+        _dragStart = at;
+        _dragCurrent = at;
+      }
     });
   }
 
   void _panUpdate(DragUpdateDetails details, Size size) {
-    if (_dragStart == null) return;
-    setState(() => _dragCurrent = _toBoard(details.localPosition, size));
+    final at = _toBoard(details.localPosition, size);
+    if (_placing) {
+      setState(() => _moveStriker(at.dx));
+    } else if (_dragStart != null) {
+      setState(() => _dragCurrent = at);
+    }
+  }
+
+  void _moveStriker(double x) {
+    _striker.pos = CarromPhysics.strikerSpot(_coins, x);
   }
 
   void _panEnd(DragEndDetails details) {
+    _placing = false;
     final start = _dragStart;
     final current = _dragCurrent;
     _dragStart = null;
@@ -195,6 +191,7 @@ class _CarromScreenState extends State<CarromScreen>
       _strikerFouledThisShot = false;
       _notice = null;
       _lastTick = Duration.zero;
+      _unsimulated = 0;
     });
     _ticker!.start();
   }
@@ -206,102 +203,20 @@ class _CarromScreenState extends State<CarromScreen>
         ? 1 / 60
         : (elapsed - _lastTick).inMicroseconds / 1e6;
     _lastTick = elapsed;
-    dt = dt.clamp(0.0, 1 / 30); // guard against a stalled first frame
-
-    const substeps = 4;
-    final sub = dt / substeps;
-    for (var i = 0; i < substeps; i++) {
-      _step(sub);
+    // Fixed steps, so a shot plays out the same at any frame rate. The cap
+    // guards against a stalled frame.
+    _unsimulated += dt.clamp(0.0, 1 / 20);
+    while (_unsimulated >= _substep) {
+      _pottedThisShot.addAll(CarromPhysics.step(_coins, _substep));
+      _unsimulated -= _substep;
     }
-
-    final active = _coins.where((c) => !c.potted);
-    final stillMoving = active.any((c) => c.vel.distance > _minSpeed);
 
     setState(() {});
 
-    if (!stillMoving) {
+    if (!CarromPhysics.anyMoving(_coins)) {
       _ticker!.stop();
-      for (final c in active) {
-        c.vel = Offset.zero;
-      }
       _resolveShot();
     }
-  }
-
-  void _step(double dt) {
-    final active = _coins.where((c) => !c.potted).toList();
-
-    // Integrate + friction.
-    for (final c in active) {
-      c.pos += c.vel * dt;
-      final decay = math.pow(_friction, dt * 60).toDouble();
-      c.vel *= decay;
-      if (c.vel.distance < _minSpeed) c.vel = Offset.zero;
-    }
-
-    // Pockets — checked before wall bounce so a coin heading into a corner
-    // falls in rather than caroms off it.
-    for (final c in active) {
-      if (c.potted) continue;
-      for (final pocket in _pockets) {
-        if ((c.pos - pocket).distance < _pocketRadius - c.radius * 0.3) {
-          c.potted = true;
-          c.vel = Offset.zero;
-          _pottedThisShot.add(c);
-          break;
-        }
-      }
-    }
-
-    // Walls.
-    final lo = _margin;
-    final hi = _boardSize - _margin;
-    for (final c in active) {
-      if (c.potted) continue;
-      if (c.pos.dx - c.radius < lo) {
-        c.pos = Offset(lo + c.radius, c.pos.dy);
-        c.vel = Offset(-c.vel.dx * _restitution, c.vel.dy);
-      } else if (c.pos.dx + c.radius > hi) {
-        c.pos = Offset(hi - c.radius, c.pos.dy);
-        c.vel = Offset(-c.vel.dx * _restitution, c.vel.dy);
-      }
-      if (c.pos.dy - c.radius < lo) {
-        c.pos = Offset(c.pos.dx, lo + c.radius);
-        c.vel = Offset(c.vel.dx, -c.vel.dy * _restitution);
-      } else if (c.pos.dy + c.radius > hi) {
-        c.pos = Offset(c.pos.dx, hi - c.radius);
-        c.vel = Offset(c.vel.dx, -c.vel.dy * _restitution);
-      }
-    }
-
-    // Circle-circle collisions, equal mass.
-    final live = active.where((c) => !c.potted).toList();
-    for (var i = 0; i < live.length; i++) {
-      for (var j = i + 1; j < live.length; j++) {
-        _collide(live[i], live[j]);
-      }
-    }
-  }
-
-  void _collide(_Coin a, _Coin b) {
-    final delta = a.pos - b.pos;
-    final dist = delta.distance;
-    final minDist = a.radius + b.radius;
-    if (dist == 0 || dist >= minDist) return;
-
-    final normal = delta / dist;
-    final overlap = minDist - dist;
-    a.pos += normal * (overlap / 2);
-    b.pos -= normal * (overlap / 2);
-
-    final relVel = a.vel - b.vel;
-    final velAlongNormal = relVel.dx * normal.dx + relVel.dy * normal.dy;
-    if (velAlongNormal >= 0) return; // already separating
-
-    final impulse = -(1 + _restitution) * velAlongNormal / 2;
-    final impulseVec = normal * impulse;
-    a.vel += impulseVec;
-    b.vel -= impulseVec;
   }
 
   // --- Turn resolution ------------------------------------------------------
@@ -311,12 +226,12 @@ class _CarromScreenState extends State<CarromScreen>
     var pottedAny = false;
 
     for (final c in _pottedThisShot) {
-      if (c.kind == _CoinKind.striker) {
+      if (c.kind == CoinKind.striker) {
         _strikerFouledThisShot = true;
         continue;
       }
       pottedAny = true;
-      gained += c.kind == _CoinKind.queen ? 50 : 10;
+      gained += c.kind == CoinKind.queen ? 50 : 10;
     }
 
     if (gained > 0) {
@@ -324,9 +239,6 @@ class _CarromScreenState extends State<CarromScreen>
     }
 
     if (_strikerFouledThisShot) {
-      _striker.potted = false;
-      _striker.pos = const Offset(_boardSize / 2, _baselineY);
-      _striker.vel = Offset.zero;
       _notice = gained > 0
           ? '${_nameOf(_currentPlayer)} potted the striker — foul, but kept'
                 ' $gained pts'
@@ -335,8 +247,13 @@ class _CarromScreenState extends State<CarromScreen>
       _notice = pottedAny ? 'Nice shot — go again' : 'No pot — turn passes';
     }
 
+    // Every shot starts from the baseline, wherever the striker ended up.
+    _striker.potted = false;
+    _striker.vel = Offset.zero;
+    _moveStriker(_boardSize / 2);
+
     final remaining = _coins.where(
-      (c) => !c.potted && c.kind != _CoinKind.striker,
+      (c) => !c.potted && c.kind != CoinKind.striker,
     );
     if (remaining.isEmpty) {
       _finish();
@@ -363,8 +280,7 @@ class _CarromScreenState extends State<CarromScreen>
     }
   }
 
-  String _nameOf(PlayerId id) =>
-      _players.firstWhere((p) => p.id == id).name;
+  String _nameOf(PlayerId id) => _players.firstWhere((p) => p.id == id).name;
 
   PlayerId? get _winner {
     if (_scores.isEmpty) return null;
@@ -389,9 +305,7 @@ class _CarromScreenState extends State<CarromScreen>
           title: const Text('Carrom'),
           leading: IconButton(
             icon: const Icon(Icons.close),
-            onPressed: _finished
-                ? () => Navigator.pop(context)
-                : _confirmQuit,
+            onPressed: _finished ? () => Navigator.pop(context) : _confirmQuit,
           ),
         ),
         body: SafeArea(
@@ -471,7 +385,8 @@ class _CarromScreenState extends State<CarromScreen>
                 const Padding(
                   padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
                   child: Text(
-                    'Drag back from the striker like a slingshot, then let go.',
+                    'Slide along the bottom line to place the striker. Drag '
+                    'back anywhere else like a slingshot, then let go.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: Colors.white54),
                   ),
@@ -530,10 +445,7 @@ class _TurnBar extends StatelessWidget {
         children: [
           for (final p in players)
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 6,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: !finished && p.id == currentPlayer
                     ? scheme.primary.withValues(alpha: 0.22)
@@ -559,7 +471,7 @@ class _TurnBar extends StatelessWidget {
 }
 
 class _CarromPainter extends CustomPainter {
-  final List<_Coin> coins;
+  final List<Coin> coins;
   final Offset? dragStart;
   final Offset? dragCurrent;
   final ColorScheme scheme;
@@ -572,7 +484,7 @@ class _CarromPainter extends CustomPainter {
   });
 
   static const double _boardSize = _CarromScreenState._boardSize;
-  static const double _pocketRadius = _CarromScreenState._pocketRadius;
+  static const double _pocketRadius = CarromPhysics.pocketRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -593,10 +505,7 @@ class _CarromPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        boardRect.deflate(5),
-        const Radius.circular(14),
-      ),
+      RRect.fromRectAndRadius(boardRect.deflate(5), const Radius.circular(14)),
       borderPaint,
     );
 
@@ -611,13 +520,13 @@ class _CarromPainter extends CustomPainter {
 
     // Pockets.
     final pocketPaint = Paint()..color = Colors.black;
-    for (final p in _CarromScreenState._pockets) {
+    for (final p in CarromPhysics.pockets) {
       canvas.drawCircle(p, _pocketRadius, pocketPaint);
     }
 
     // Aim line.
     if (dragStart != null && dragCurrent != null) {
-      final striker = coins.firstWhere((c) => c.kind == _CoinKind.striker);
+      final striker = coins.firstWhere((c) => c.kind == CoinKind.striker);
       final pull = dragStart! - dragCurrent!;
       final distance = math.min(
         pull.distance,
@@ -641,8 +550,8 @@ class _CarromPainter extends CustomPainter {
 
     // Coins, back to front so the striker (drawn last) sits on top.
     final ordered = [
-      ...coins.where((c) => c.kind != _CoinKind.striker),
-      ...coins.where((c) => c.kind == _CoinKind.striker),
+      ...coins.where((c) => c.kind != CoinKind.striker),
+      ...coins.where((c) => c.kind == CoinKind.striker),
     ];
     for (final coin in ordered) {
       if (coin.potted) continue;
@@ -652,19 +561,15 @@ class _CarromPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _drawCoin(Canvas canvas, _Coin coin) {
+  void _drawCoin(Canvas canvas, Coin coin) {
     final fill = switch (coin.kind) {
-      _CoinKind.white => const Color(0xFFF3EADB),
-      _CoinKind.black => const Color(0xFF1B1B1B),
-      _CoinKind.queen => const Color(0xFFE0344C),
-      _CoinKind.striker => const Color(0xFF6FE3D6),
+      CoinKind.white => const Color(0xFFF3EADB),
+      CoinKind.black => const Color(0xFF1B1B1B),
+      CoinKind.queen => const Color(0xFFE0344C),
+      CoinKind.striker => const Color(0xFF6FE3D6),
     };
     final shadow = Paint()..color = Colors.black.withValues(alpha: 0.25);
-    canvas.drawCircle(
-      coin.pos.translate(1.5, 2.5),
-      coin.radius,
-      shadow,
-    );
+    canvas.drawCircle(coin.pos.translate(1.5, 2.5), coin.radius, shadow);
     final paint = Paint()..color = fill;
     canvas.drawCircle(coin.pos, coin.radius, paint);
     final ring = Paint()

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shell/widgets/hopping_token.dart';
 import 'ludo_state.dart';
 
 /// A square on the 15×15 board.
@@ -350,20 +351,24 @@ class LudoBoard extends StatelessWidget {
     required int tokenIndex,
     required bool tappable,
   }) {
-    final spot = tokenSpot(
-      colour: colour,
-      progress: progress,
-      tokenIndex: tokenIndex,
-    );
     final size = unit * 0.78;
 
-    return AnimatedPositioned(
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutCubic,
-      left: (spot.col + 0.5) * unit - size / 2,
-      top: (spot.row + 0.5) * unit - size / 2,
-      width: size,
-      height: size,
+    return HoppingToken(
+      key: ValueKey((colour, tokenIndex)),
+      position: progress,
+      size: size,
+      // Walk square by square. A captured token goes straight back home.
+      pathTo: (from, to) => from != kInYard && to > from
+          ? [for (var p = from + 1; p <= to; p++) p]
+          : [to],
+      offsetOf: (p) {
+        final spot = tokenSpot(
+          colour: colour,
+          progress: p,
+          tokenIndex: tokenIndex,
+        );
+        return Offset((spot.col + 0.5) * unit, (spot.row + 0.5) * unit);
+      },
       child: GestureDetector(
         onTap: tappable ? () => onTapToken(tokenIndex) : null,
         child: Container(

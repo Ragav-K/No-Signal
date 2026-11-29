@@ -55,7 +55,9 @@ class RollingDie extends StatefulWidget {
 
 class _RollingDieState extends State<RollingDie>
     with SingleTickerProviderStateMixin {
-  static const Duration _rollDuration = Duration(milliseconds: 940);
+  // Keep the visual roll aligned with the gameplay handoff. The surrounding
+  // game screens allow 700 ms before the settled face is read or acted on.
+  static const Duration _rollDuration = Duration(milliseconds: 700);
 
   static const Map<int, List<int>> _pips = {
     1: [4],

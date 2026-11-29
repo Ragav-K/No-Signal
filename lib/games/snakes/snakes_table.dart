@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/player.dart';
+import '../../shell/widgets/hopping_token.dart';
 import '../../shell/widgets/rolling_die.dart';
 import 'snakes_state.dart';
 
@@ -31,6 +32,15 @@ const _kTokenColours = [
 ];
 
 Color tokenColour(int seat) => _kTokenColours[seat % _kTokenColours.length];
+
+/// The squares a token visits getting from [from] to [to]: one at a time for
+/// the number thrown, then a single jump if a snake or ladder carried it on.
+List<int> snakesPath({required int from, required int to, int? roll}) {
+  if (roll == null) return [to];
+  final landed = from + roll;
+  if (landed > 100) return [to];
+  return [for (var n = from + 1; n <= landed; n++) n, if (landed != to) to];
+}
 
 /// The board: a hundred numbered squares, the snakes and the ladders.
 class SnakesBoardPainter extends CustomPainter {
@@ -231,14 +241,6 @@ class SnakesTable extends StatelessWidget {
     final id = view.playerOrder[seat];
     final square = view.positions[id] ?? kOffBoard;
 
-    // Still off the board: park below the first square rather than nowhere.
-    final spot = square == kOffBoard
-        ? (row: 9.0, col: -0.05)
-        : (
-            row: squareSpot(square).row.toDouble(),
-            col: squareSpot(square).col.toDouble(),
-          );
-
     // Fan the tokens inside a square so four on one number are all visible.
     final fan = [
       const Offset(-0.18, 0.18),
@@ -251,13 +253,25 @@ class SnakesTable extends StatelessWidget {
 
     final size = unit * 0.42;
 
-    return AnimatedPositioned(
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
-      left: (spot.col + 0.5 + fan.dx) * unit - size / 2,
-      top: (spot.row + 0.5 + fan.dy) * unit - size / 2,
-      width: size,
-      height: size,
+    return HoppingToken(
+      key: ValueKey(id),
+      position: square,
+      size: size,
+      // Let the die finish before the token sets off.
+      delay: const Duration(milliseconds: 700),
+      pathTo: (from, to) => snakesPath(
+        from: from,
+        to: to,
+        roll: view.lastMover == id ? view.lastRoll : null,
+      ),
+      offsetOf: (n) {
+        // Still off the board: park beside the first square.
+        final spot = n == kOffBoard ? null : squareSpot(n);
+        return Offset(
+          ((spot?.col ?? -0.05) + 0.5 + fan.dx) * unit,
+          ((spot?.row ?? 9) + 0.5 + fan.dy) * unit,
+        );
+      },
       child: Container(
         decoration: BoxDecoration(
           color: tokenColour(seat),

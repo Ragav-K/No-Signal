@@ -105,7 +105,7 @@ rounds of mockups — twelve directions, then sixteen palettes, then two carried
 through every screen — because "premium" for a party game on an Android phone in
 India turned out to mean depth and colour, not restraint. See the design
 reasoning in `lib/theme.dart`'s doc comment; the mockups themselves are three
-Claude artifacts, not stored in the repo.
+External artifacts, not stored in the repo.
 
 - **Ground** `#FFD1A8`, **ink** `#4A2410` — every outline, shadow and text
 - Three primitives, nowhere else: a 3px outline, a 4px hard shadow at

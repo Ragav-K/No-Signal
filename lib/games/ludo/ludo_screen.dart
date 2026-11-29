@@ -7,6 +7,7 @@ import '../../shell/game_module.dart';
 import '../../shell/widgets/arcade_game_chrome.dart';
 import '../../shell/widgets/round_scores.dart';
 import 'ludo_controller.dart';
+import 'ludo_engine.dart';
 import 'ludo_state.dart';
 import 'ludo_table.dart';
 
@@ -30,6 +31,11 @@ class _LudoScreenState extends State<LudoScreen> {
   late LudoController _game;
   bool _scoresApplied = false;
   String? _notice;
+
+  /// Throws made so far, and what the last one showed. Worked out here from
+  /// the seed this phone dealt, so nothing extra goes into anybody's view.
+  int _throws = 0;
+  ({int value, int count})? _lastThrow;
 
   @override
   void initState() {
@@ -57,8 +63,17 @@ class _LudoScreenState extends State<LudoScreen> {
   }
 
   void _submit(LudoMove move) {
+    final mover = _game.currentPlayer;
     final ok = _game.submit(move);
     _notice = ok ? null : _game.lastRejection;
+    if (!ok || move is! RollDice) return;
+    final value = LudoEngine.diceFor(widget.args.seed, _throws++);
+    setState(() {
+      _lastThrow = (value: value, count: _throws);
+      if (_game.currentPlayer != mover) {
+        _notice = '${_game.playerById(mover).name} rolled $value. No move.';
+      }
+    });
   }
 
   @override
@@ -84,6 +99,7 @@ class _LudoScreenState extends State<LudoScreen> {
                 nameOf: (id) => _game.playerById(id).name,
                 onMove: _submit,
                 notice: _notice,
+                lastThrow: _lastThrow,
               ),
             ),
             if (_game.isFinished)
